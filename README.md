@@ -51,3 +51,18 @@ Find the executable under target/release. Copy shortcuts.txt alongside it for cu
 - Batch rename with find-and-replace, numbering and selective file picking.
 - Clipboard tools with per-app exclusions and optional timed clearing.
 - Custom window zones, resizable panels and improved keyboard navigation.
+
+## Releases and feedback
+
+[Download the Windows x64 ZIP](https://github.com/Pumpkinsnug2/light-utility-toolkit-windows/releases/latest) from Assets. Extract it before launching. The current binary is unsigned.
+
+[Share a workflow or report a bug](https://github.com/Pumpkinsnug2/light-utility-toolkit-windows/issues/new/choose). Please use sample data. Reports are public. For fixes, link the issue in your pull request and describe the test that verifies it.
+
+## Maintenance record
+
+- 0.2.0 introduced the dashboard, configurable split ratios, file and text utilities, clipboard history, color sampling and power controls. Five unit tests passed. Desktop testing covered the dashboard layout.
+- 0.1.0 provided the initial app search and foreground window controls.
+
+## License
+
+[MIT](LICENSE)
