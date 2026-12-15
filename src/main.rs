@@ -11,6 +11,7 @@ use windows_sys::Win32::{
     System::LibraryLoader::GetModuleHandleW,
     UI::{Input::KeyboardAndMouse::*, Shell::ShellExecuteW, WindowsAndMessaging::*},
 };
+mod dashboard;
 const TITLE: &str = "Light Utility Toolkit Windows";
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
@@ -70,6 +71,26 @@ unsafe fn alert(s: &str) {
     );
 }
 unsafe extern "system" fn proc(h: HWND, m: u32, w: usize, l: isize) -> isize {
+    if m == WM_COMMAND && w >> 16 == 0 && (100..=132).contains(&w) {
+        PostMessageW(h, WM_APP + 1, w, 0);
+        return 0;
+    }
+    if m == WM_CLOSE && GetWindowLongPtrW(h, GWLP_USERDATA) == 1 {
+        ShowWindow(h, SW_HIDE);
+        return 0;
+    }
+    if matches!(m, WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX) {
+        let id = GetDlgCtrlID(l as HWND);
+        let color = match id {
+            130 => 0xf3bd70,
+            100..=132 => 0x373332,
+            _ => 0x242222,
+        };
+        SetTextColor(w as HDC, if id == 130 { 0x171513 } else { 0xf4f2f1 });
+        SetBkColor(w as HDC, color);
+        SetDCBrushColor(w as HDC, color);
+        return GetStockObject(DC_BRUSH) as isize;
+    }
     if m == WM_DESTROY {
         PostQuitMessage(0);
         return 0;
@@ -80,12 +101,12 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: usize, l: isize) -> isize {
     }
     DefWindowProcW(h, m, w, l)
 }
-fn half(r: RECT, right: bool) -> (i32, i32, i32, i32) {
-    let mid = r.left + (r.right - r.left) / 2;
+fn half(r: RECT, right: bool, ratio: i32) -> (i32, i32, i32, i32) {
+    let mid = r.left + ((r.right - r.left) as i64 * ratio as i64 / 100) as i32;
     let (x, end) = if right { (mid, r.right) } else { (r.left, mid) };
     (x, r.top, end - x, r.bottom - r.top)
 }
-unsafe fn control(id: usize, own: HWND) {
+unsafe fn control(id: usize, own: HWND, ratio: i32) {
     let h = GetForegroundWindow();
     if h.is_null() || h == own || h == GetShellWindow() || h == GetDesktopWindow() {
         return;
@@ -107,7 +128,7 @@ unsafe fn control(id: usize, own: HWND) {
         if GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut info) == 0 {
             return;
         }
-        let (x, y, w, height) = half(info.rcWork, id == 3);
+        let (x, y, w, height) = half(info.rcWork, id == 3, ratio);
         if IsZoomed(h) != 0 {
             ShowWindow(h, SW_RESTORE);
         }
@@ -149,7 +170,7 @@ unsafe fn run() {
         hInstance: instance,
         lpszClassName: class.as_ptr(),
         hCursor: LoadCursorW(null_mut(), IDC_ARROW),
-        hbrBackground: (COLOR_WINDOW + 1) as _,
+        hbrBackground: CreateSolidBrush(0x1c1b1a),
         ..std::mem::zeroed()
     };
     if RegisterClassW(&wc) == 0 {
@@ -248,8 +269,8 @@ unsafe fn run() {
     let mut found = vec![];
     let mut prev = None;
     let mut msg = std::mem::zeroed::<MSG>();
-    ShowWindow(h, SW_SHOW);
-    SetFocus(edit);
+    SetWindowLongPtrW(h, GWLP_USERDATA, 1);
+    let mut desk = dashboard::Desk::new(class.as_ptr(), instance, &data);
     loop {
         let mut buf = [0; 512];
         let n = GetWindowTextW(edit, buf.as_mut_ptr(), 512);
@@ -269,10 +290,22 @@ unsafe fn run() {
         if GetMessageW(&mut msg, null_mut(), 0, 0) <= 0 {
             break;
         }
+        if desk.event(&msg, h, edit) {
+            continue;
+        }
+        if msg.message == WM_KEYDOWN && (msg.hwnd == desk.h || IsChild(desk.h, msg.hwnd) != 0) {
+            if msg.wParam == 27 {
+                ShowWindow(desk.h, SW_MINIMIZE);
+            } else {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            continue;
+        }
         if msg.message == WM_HOTKEY {
             let id = msg.wParam - 10;
             if id != 0 {
-                control(id, h)
+                control(id, h, desk.ratio)
             } else if GetForegroundWindow() == h && IsIconic(h) == 0 {
                 ShowWindow(h, SW_HIDE);
             } else {
@@ -352,7 +385,7 @@ mod tests {
             top: 10,
             bottom: 800,
         };
-        assert_eq!(half(r, false), (-901, 10, 450, 790));
-        assert_eq!(half(r, true), (-451, 10, 451, 790));
+        assert_eq!(half(r, false, 50), (-901, 10, 450, 790));
+        assert_eq!(half(r, true, 50), (-451, 10, 451, 790));
     }
 }
