@@ -1,0 +1,4 @@
+Ctrl+Alt+Space
+Ctrl+Alt+T
+Ctrl+Alt+Left
+Ctrl+Alt+Right
